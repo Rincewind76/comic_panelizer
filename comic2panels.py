@@ -101,6 +101,8 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import importlib.util
+
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape as xml_escape
@@ -907,29 +909,72 @@ KCC_COLOR_PROFILES = {"KCS", "KSCS"}
 KINDLE_EXT = {"MOBI": ".mobi", "EPUB": ".epub"}
 
 
+def _resolve_kcc_candidate(candidate: str | Path) -> list[str] | None:
+    """Prueft einen Kandidatenpfad (kcc-c2e.py, Symlink, Binary oder KCC-Repo-Ordner)."""
+    p = Path(os.path.expanduser(str(candidate)))
+    if p.is_dir():
+        for script_name in ("kcc-c2e.py", "kcc-c2e", "kcc_c2e"):
+            sub = p / script_name
+            if sub.is_file():
+                p = sub
+                break
+        else:
+            return None
+
+    if not p.is_file():
+        return None
+
+    resolved = p.resolve()
+    if resolved.suffix == ".py" or p.suffix == ".py":
+        return [sys.executable, str(resolved)]
+    if os.access(p, os.X_OK):
+        return [str(p)]
+    return None
+
+
 def find_kcc(explicit: str | None) -> list[str] | None:
-    """Aufruf fuer kcc-c2e ermitteln (als Befehlsliste)."""
-    candidates = []
+    """Aufruf fuer kcc-c2e ermitteln (kcc-c2e.py aus Quellcode, Paket oder Binary)."""
+    candidates: list[str | Path] = []
+
     if explicit:
-        candidates.append(os.path.expanduser(explicit))
+        candidates.append(explicit)
     if os.environ.get("KCC_C2E"):
-        candidates.append(os.path.expanduser(os.environ["KCC_C2E"]))
-    for name in ("kcc-c2e", "kcc_c2e", "kcc-c2e.py"):
+        candidates.append(os.environ["KCC_C2E"])
+
+    # Typische KCC-Quellcode-Klone (z.B. Schwesterordner ../kcc neben comic_panelizer)
+    repo_parent = Path(__file__).resolve().parent.parent
+    candidates.extend([
+        repo_parent / "kcc" / "kcc-c2e.py",
+        Path.home() / "Github" / "kcc" / "kcc-c2e.py",
+        Path.home() / "GitHub" / "kcc" / "kcc-c2e.py",
+        Path.home() / "kcc" / "kcc-c2e.py",
+    ])
+
+    for name in ("kcc-c2e.py", "kcc-c2e", "kcc_c2e"):
         found = shutil.which(name)
         if found:
             candidates.append(found)
+
     # Release-Binaries heissen z.B. kcc_c2e_9.1.0 - im PATH danach suchen
     for d in os.environ.get("PATH", "").split(os.pathsep):
         if d and os.path.isdir(d):
-            candidates += sorted(str(p) for p in Path(d).glob("kcc*c2e*"))
+            candidates += sorted(Path(d).glob("kcc*c2e*"))
+
     for c in candidates:
-        p = Path(c)
-        if not p.is_file():
-            continue
-        if p.suffix == ".py":
-            return [sys.executable, str(p)]
-        if os.access(p, os.X_OK):
-            return [str(p)]
+        cmd = _resolve_kcc_candidate(c)
+        if cmd:
+            return cmd
+
+    # Fallback: kindlecomicconverter ist als Paket in dieser Python-Umgebung installiert
+    if importlib.util.find_spec("kindlecomicconverter") is not None:
+        return [
+            sys.executable,
+            "-c",
+            "from multiprocessing import freeze_support, set_start_method; "
+            "from kindlecomicconverter.startup import startC2E; "
+            "set_start_method('spawn'); freeze_support(); startC2E()",
+        ]
+
     return None
 
 
@@ -966,9 +1011,19 @@ def run_kcc(folder: Path, outdir: Path, stem: str, args) -> bool:
         if any("kindlegen" in line.lower() for line in tail):
             print("    -> Fuer MOBI wird 'kindlegen' gebraucht: Kindle Previewer "
                   "installieren (KCC findet es dann selbst).")
+        if any("modulenotfounderror" in line.lower() or "importerror" in line.lower() for line in tail):
+            kcc_dir = (Path(args.kcc_cmd[1]).parent
+                       if len(args.kcc_cmd) > 1 and args.kcc_cmd[1].endswith(".py") else None)
+            if kcc_dir and (kcc_dir / "requirements.txt").is_file():
+                req_path = shlex.quote(str(kcc_dir / "requirements.txt"))
+                install_cmd = (f"grep -vi '^pyside6' {req_path} | "
+                               f"{shlex.quote(sys.executable)} -m pip install -r /dev/stdin")
+            else:
+                install_cmd = f"{shlex.quote(sys.executable)} -m pip install Pillow psutil python-slugify"
+            print("    -> Python-Abhaengigkeit von KCC fehlt. Installieren mit:\n"
+                  f"       {install_cmd}")
         return False
     return True
-
 
 def process_comic(src: Path, outdir: Path, args) -> Path | None:
     with tempfile.TemporaryDirectory() as tmp:
@@ -1136,7 +1191,8 @@ def main():
     ap.add_argument("--keep-cbz", action="store_true",
                     help="mit --kindle zusaetzlich die CBZ behalten")
     ap.add_argument("--kcc", default=None, metavar="PFAD",
-                    help="Pfad zu kcc-c2e (sonst $KCC_C2E oder Suche im PATH)")
+                    help="Pfad zu kcc-c2e.py, KCC-Ordner oder Binary "
+                        "(sonst $KCC_C2E, ../kcc oder Suche im PATH)")
     ap.add_argument("--kcc-args", default="", metavar="'...'",
                     help="zusaetzliche Optionen fuer KCC, mit '=' angeben, "
                          "z.B. --kcc-args=\"--eraserainbow\"")
@@ -1217,12 +1273,12 @@ def main():
             return 2
         args.kcc_cmd = find_kcc(args.kcc)
         if not args.kcc_cmd:
-            print("! Kindle Comic Converter (kcc-c2e) nicht gefunden.\n"
-                  "  Download: https://github.com/ciromattia/kcc/releases "
-                  "(die 'c2e'-Kommandozeilenversion)\n"
-                  "  Dann ausfuehrbar machen und mit --kcc PFAD angeben "
-                  "oder in den PATH legen.")
+            print("! Kindle Comic Converter (kcc-c2e / kcc-c2e.py) nicht gefunden.\n"
+                  "  - Binaer-Release: https://github.com/ciromattia/kcc/releases\n"
+                  "  - macOS / Quellcode: KCC klonen und mit --kcc /pfad/zu/kcc/kcc-c2e.py\n"
+                  "    (oder --kcc /pfad/zu/kcc bzw. $KCC_C2E) angeben.")
             return 2
+
     args.width = args.width or default_size[0]
     args.height = args.height or default_size[1]
 
