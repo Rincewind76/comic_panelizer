@@ -20,6 +20,8 @@ from qt.core import (
     QWidget,
 )
 
+from calibre_plugins.comic2panels_kindle.i18n import tr
+
 prefs = JSONConfig("plugins/comic2panels_kindle")
 
 
@@ -64,6 +66,7 @@ prefs.defaults["grayscale"] = False
 prefs.defaults["skip_start"] = 0
 prefs.defaults["skip_end"] = 0
 prefs.defaults["kcc_args"] = ""
+prefs.defaults["language"] = "auto"
 
 
 class ConfigWidget(QWidget):
@@ -73,101 +76,107 @@ class ConfigWidget(QWidget):
         form = QFormLayout()
         layout.addLayout(form)
 
+        # Sprache / Language
+        self.language_combo = QComboBox()
+        self.language_combo.addItem(tr("language_auto"), "auto")
+        self.language_combo.addItem("Deutsch", "de")
+        self.language_combo.addItem("English", "en")
+        lang_idx = self.language_combo.findData(str(prefs["language"] or "auto"))
+        self.language_combo.setCurrentIndex(lang_idx if lang_idx >= 0 else 0)
+        form.addRow(tr("language_label"), self.language_combo)
+
         # Python-Interpreter
         self.python_edit = QLineEdit(prefs["python_path"])
-        py_btn = QPushButton("Durchsuchen…")
+        py_btn = QPushButton(tr("browse_btn"))
         py_btn.clicked.connect(self._browse_python)
         py_row = QHBoxLayout()
         py_row.addWidget(self.python_edit)
         py_row.addWidget(py_btn)
-        form.addRow("Python 3 Pfad:", py_row)
+        form.addRow(tr("python_path_label"), py_row)
 
         # Pfad zu comic2panels.py
         self.script_edit = QLineEdit(prefs["script_path"])
-        sc_btn = QPushButton("Durchsuchen…")
+        sc_btn = QPushButton(tr("browse_btn"))
         sc_btn.clicked.connect(self._browse_script)
         sc_row = QHBoxLayout()
         sc_row.addWidget(self.script_edit)
         sc_row.addWidget(sc_btn)
-        form.addRow("comic2panels.py:", sc_row)
+        form.addRow(tr("script_path_label"), sc_row)
 
         # Optionaler Pfad zu kcc-c2e.py
         self.kcc_edit = QLineEdit(prefs["kcc_path"])
-        self.kcc_edit.setPlaceholderText(
-            "Leer lassen für automatische Erkennung (../kcc/kcc-c2e.py)"
-        )
-        kcc_btn = QPushButton("Durchsuchen…")
+        self.kcc_edit.setPlaceholderText(tr("kcc_placeholder"))
+        kcc_btn = QPushButton(tr("browse_btn"))
         kcc_btn.clicked.connect(self._browse_kcc)
         kcc_row = QHBoxLayout()
         kcc_row.addWidget(self.kcc_edit)
         kcc_row.addWidget(kcc_btn)
-        form.addRow("kcc-c2e.py (optional):", kcc_row)
+        form.addRow(tr("kcc_path_label"), kcc_row)
 
         # Kindle-Profil
         self.profile_combo = QComboBox()
         self.profile_combo.setEditable(True)
         self.profile_combo.addItems(["KCS", "KPW6", "KPW5", "KO", "K11", "KS", "KS3", "KSCS"])
         self.profile_combo.setCurrentText(prefs["kindle_profile"])
-        form.addRow("Standard-Kindle-Profil:", self.profile_combo)
+        form.addRow(tr("default_profile_label"), self.profile_combo)
 
         # Ausgabeformat
         self.format_combo = QComboBox()
         self.format_combo.addItems(["MOBI", "EPUB"])
         self.format_combo.setCurrentText(prefs["kindle_format"])
-        form.addRow("Standard-Ausgabeformat:", self.format_combo)
+        form.addRow(tr("default_format_label"), self.format_combo)
 
         # Standardwerte für Skip Start / Ende
         self.skip_start_spin = QSpinBox()
         self.skip_start_spin.setRange(0, 99)
         self.skip_start_spin.setValue(int(prefs["skip_start"]))
-        form.addRow("Standard --skip-start (Seiten vorn 1:1):", self.skip_start_spin)
+        form.addRow(tr("default_skip_start_label"), self.skip_start_spin)
 
         self.skip_end_spin = QSpinBox()
         self.skip_end_spin.setRange(0, 99)
         self.skip_end_spin.setValue(int(prefs["skip_end"]))
-        form.addRow("Standard --skip-end (Seiten hinten 1:1):", self.skip_end_spin)
+        form.addRow(tr("default_skip_end_label"), self.skip_end_spin)
 
         # Zusätzliche KCC-Optionen
         self.kcc_args_edit = QLineEdit(prefs["kcc_args"])
-        self.kcc_args_edit.setPlaceholderText("z. B. --eraserainbow")
-        form.addRow("Zusätzliche KCC-Args:", self.kcc_args_edit)
+        self.kcc_args_edit.setPlaceholderText(tr("kcc_args_placeholder"))
+        form.addRow(tr("kcc_args_label"), self.kcc_args_edit)
 
         # Checkboxen
-        self.keep_cbz_cb = QCheckBox("Panel-CBZ zusätzlich am Buch speichern (--keep-cbz)")
+        self.keep_cbz_cb = QCheckBox(tr("keep_cbz_cb"))
         self.keep_cbz_cb.setChecked(bool(prefs["keep_cbz"]))
         layout.addWidget(self.keep_cbz_cb)
 
-        self.manga_cb = QCheckBox("Manga-Leserichtung rechts → links (--manga)")
+        self.manga_cb = QCheckBox(tr("manga_cb"))
         self.manga_cb.setChecked(bool(prefs["manga"]))
         layout.addWidget(self.manga_cb)
 
-        self.rotate_wide_cb = QCheckBox("Breite Einzelpanels um 90° drehen (--rotate-wide)")
+        self.rotate_wide_cb = QCheckBox(tr("rotate_wide_cb"))
         self.rotate_wide_cb.setChecked(bool(prefs["rotate_wide"]))
         layout.addWidget(self.rotate_wide_cb)
 
-        self.include_page_cb = QCheckBox("Ganze Seite vor ihren Panels einfügen (--include-page)")
+        self.include_page_cb = QCheckBox(tr("include_page_cb"))
         self.include_page_cb.setChecked(bool(prefs["include_page"]))
         layout.addWidget(self.include_page_cb)
 
-        self.grayscale_cb = QCheckBox("In Graustufen ausgeben (--grayscale)")
+        self.grayscale_cb = QCheckBox(tr("grayscale_cb"))
         self.grayscale_cb.setChecked(bool(prefs["grayscale"]))
         layout.addWidget(self.grayscale_cb)
 
-        hint = QLabel(
-            "Hinweis: Für MOBI muss Amazon Kindle Previewer 3 (liefert kindlegen) "
-            "installiert sein. Ohne Kindle Previewer kann EPUB gewählt werden."
-        )
+        hint = QLabel(tr("config_hint"))
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
     def _browse_python(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Python 3 auswählen", self.python_edit.text())
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("browse_python_title"), self.python_edit.text()
+        )
         if path:
             self.python_edit.setText(path)
 
     def _browse_script(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "comic2panels.py auswählen", self.script_edit.text(), "Python (*.py)"
+            self, tr("browse_script_title"), self.script_edit.text(), "Python (*.py)"
         )
         if path:
             self.script_edit.setText(path)
@@ -176,14 +185,15 @@ class ConfigWidget(QWidget):
         start_dir = self.kcc_edit.text() or "/Volumes/Extreme Pro/Github/kcc"
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "kcc-c2e.py auswählen",
+            tr("browse_kcc_title"),
             start_dir,
-            "KCC CLI Script (kcc-c2e.py *.py);;Alle Dateien (*)",
+            tr("browse_kcc_filter"),
         )
         if path:
             self.kcc_edit.setText(path)
 
     def save_settings(self):
+        prefs["language"] = self.language_combo.currentData() or "auto"
         prefs["python_path"] = self.python_edit.text().strip()
         prefs["script_path"] = self.script_edit.text().strip()
         prefs["kcc_path"] = self.kcc_edit.text().strip()

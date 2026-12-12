@@ -92,12 +92,13 @@ Im Unterordner `calibre_plugin/` liegt ein Interface-Action-Plugin für Calibre 
   - **Erste N Seiten (`--skip-start`)** und **Letzte N Seiten (`--skip-end`)** 1:1 übernehmen
   - Kindle-Profil (`KCS`, `KPW6`, …), Ausgabeformat (`MOBI`/`EPUB`), `--manga`, `--rotate-wide`, `--include-page`, `--grayscale`, `--keep-cbz` und `--kcc-args`
   - Optionales Speichern der Werte als Standard sowie direkter Zugriff auf die Pfade (`Python 3`, `comic2panels.py`, optional `kcc-c2e.py`).
+- Zweisprachige Oberfläche (Deutsch / Englisch): richtet sich automatisch nach der Calibre-Sprache oder lässt sich in den Plugin-Einstellungen fest wählen.
 
 **Installation in Calibre (macOS):**
 
 ```bash
 cd calibre_plugin
-zip -X ../comic2panels_kindle.zip __init__.py config.py ui.py plugin-import-name-comic2panels_kindle.txt
+zip -X ../comic2panels_kindle.zip __init__.py config.py i18n.py ui.py plugin-import-name-comic2panels_kindle.txt
 /Applications/calibre.app/Contents/MacOS/calibre-customize -a ../comic2panels_kindle.zip
 ```
 
@@ -244,12 +245,13 @@ The `calibre_plugin/` directory contains an Interface Action plugin for Calibre 
   - Keep **first N pages (`--skip-start`)** and **last N pages (`--skip-end`)** unchanged (1:1)
   - Kindle profile (`KCS`, `KPW6`, …), output format (`MOBI`/`EPUB`), `--manga`, `--rotate-wide`, `--include-page`, `--grayscale`, `--keep-cbz`, and `--kcc-args`
   - Optional saving of current choices as defaults, plus quick access to path settings (`Python 3`, `comic2panels.py`, optional `kcc-c2e.py`).
+- Bilingual UI (German / English): automatically follows Calibre's language or can be set explicitly in the plugin preferences.
 
 **Installing in Calibre (macOS):**
 
 ```bash
 cd calibre_plugin
-zip -X ../comic2panels_kindle.zip __init__.py config.py ui.py plugin-import-name-comic2panels_kindle.txt
+zip -X ../comic2panels_kindle.zip __init__.py config.py i18n.py ui.py plugin-import-name-comic2panels_kindle.txt
 /Applications/calibre.app/Contents/MacOS/calibre-customize -a ../comic2panels_kindle.zip
 ```
 

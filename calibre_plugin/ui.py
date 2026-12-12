@@ -30,6 +30,7 @@ from qt.core import (
 )
 
 from calibre_plugins.comic2panels_kindle.config import prefs
+from calibre_plugins.comic2panels_kindle.i18n import get_language, tr
 
 SUPPORTED_INPUT_FORMATS = ("CBZ", "CBR", "ZIP", "RAR", "7Z", "PDF")
 
@@ -98,84 +99,80 @@ class ConvertOptionsDialog(QDialog):
         layout = QVBoxLayout(self)
 
         if len(titles) == 1:
-            header_text = f"<b>Ausgewähltes Buch:</b> {titles[0]}"
+            header_text = tr("selected_book_single", title=titles[0])
         else:
             preview = ", ".join(titles[:3])
             if len(titles) > 3:
-                preview += f" (+ {len(titles) - 3} weitere)"
-            header_text = f"<b>{len(titles)} Bücher ausgewählt:</b> {preview}"
+                preview += tr("selected_books_more", count=len(titles) - 3)
+            header_text = tr("selected_books_multi", count=len(titles), preview=preview)
         header = QLabel(header_text)
         header.setWordWrap(True)
         layout.addWidget(header)
 
-        skip_group = QGroupBox("Seiten unverändert (1:1) übernehmen")
+        skip_group = QGroupBox(tr("skip_group_title"))
         skip_form = QFormLayout(skip_group)
 
         self.skip_start_spin = QSpinBox()
         self.skip_start_spin.setRange(0, 99)
         self.skip_start_spin.setValue(int(prefs["skip_start"]))
-        self.skip_start_spin.setToolTip(
-            "--skip-start N: Erste N Seiten ohne Panel-Zerlegung übernehmen (z. B. Cover, Vorwort)"
-        )
-        skip_form.addRow("Erste N Seiten (--skip-start):", self.skip_start_spin)
+        self.skip_start_spin.setToolTip(tr("skip_start_tooltip"))
+        skip_form.addRow(tr("skip_start_label"), self.skip_start_spin)
 
         self.skip_end_spin = QSpinBox()
         self.skip_end_spin.setRange(0, 99)
         self.skip_end_spin.setValue(int(prefs["skip_end"]))
-        self.skip_end_spin.setToolTip(
-            "--skip-end N: Letzte N Seiten ohne Panel-Zerlegung übernehmen (z. B. Anhang, Werbung)"
-        )
-        skip_form.addRow("Letzte N Seiten (--skip-end):", self.skip_end_spin)
+        self.skip_end_spin.setToolTip(tr("skip_end_tooltip"))
+        skip_form.addRow(tr("skip_end_label"), self.skip_end_spin)
 
         layout.addWidget(skip_group)
 
-        opt_group = QGroupBox("Kindle- & Panel-Optionen")
+        opt_group = QGroupBox(tr("opt_group_title"))
         opt_form = QFormLayout(opt_group)
 
         self.profile_combo = QComboBox()
         self.profile_combo.setEditable(True)
         self.profile_combo.addItems(["KCS", "KPW6", "KPW5", "KO", "K11", "KS", "KS3", "KSCS"])
         self.profile_combo.setCurrentText(prefs["kindle_profile"])
-        opt_form.addRow("Kindle-Profil:", self.profile_combo)
+        opt_form.addRow(tr("profile_label"), self.profile_combo)
 
         self.format_combo = QComboBox()
         self.format_combo.addItems(["MOBI", "EPUB"])
         self.format_combo.setCurrentText(prefs["kindle_format"])
-        opt_form.addRow("Ausgabeformat:", self.format_combo)
+        opt_form.addRow(tr("format_label"), self.format_combo)
 
         self.kcc_args_edit = QLineEdit(prefs["kcc_args"])
-        self.kcc_args_edit.setPlaceholderText("z. B. --eraserainbow")
-        opt_form.addRow("Zusätzliche KCC-Args:", self.kcc_args_edit)
+        self.kcc_args_edit.setPlaceholderText(tr("kcc_args_placeholder"))
+        opt_form.addRow(tr("kcc_args_label"), self.kcc_args_edit)
 
-        self.manga_cb = QCheckBox("Manga-Leserichtung rechts → links (--manga)")
+        self.manga_cb = QCheckBox(tr("manga_cb"))
         self.manga_cb.setChecked(bool(prefs["manga"]))
         opt_form.addRow(self.manga_cb)
 
-        self.rotate_wide_cb = QCheckBox("Breite Einzelpanels um 90° drehen (--rotate-wide)")
+        self.rotate_wide_cb = QCheckBox(tr("rotate_wide_cb"))
         self.rotate_wide_cb.setChecked(bool(prefs["rotate_wide"]))
         opt_form.addRow(self.rotate_wide_cb)
 
-        self.include_page_cb = QCheckBox("Ganze Seite vor ihren Panels einfügen (--include-page)")
+        self.include_page_cb = QCheckBox(tr("include_page_cb"))
         self.include_page_cb.setChecked(bool(prefs["include_page"]))
         opt_form.addRow(self.include_page_cb)
 
-        self.grayscale_cb = QCheckBox("In Graustufen ausgeben (--grayscale)")
+        self.grayscale_cb = QCheckBox(tr("grayscale_cb"))
         self.grayscale_cb.setChecked(bool(prefs["grayscale"]))
         opt_form.addRow(self.grayscale_cb)
 
-        self.keep_cbz_cb = QCheckBox("Panel-CBZ zusätzlich am Buch speichern (--keep-cbz)")
+        self.keep_cbz_cb = QCheckBox(tr("keep_cbz_cb"))
         self.keep_cbz_cb.setChecked(bool(prefs["keep_cbz"]))
         opt_form.addRow(self.keep_cbz_cb)
 
         layout.addWidget(opt_group)
 
         bottom_tools = QHBoxLayout()
-        self.save_defaults_cb = QCheckBox("Als Standard speichern")
+        self.save_defaults_cb = QCheckBox(tr("save_defaults_cb"))
         self.save_defaults_cb.setChecked(False)
         bottom_tools.addWidget(self.save_defaults_cb)
         bottom_tools.addStretch()
 
-        cfg_btn = QPushButton("Pfade & KCC konfigurieren…")
+        cfg_btn = QPushButton(tr("cfg_btn"))
         cfg_btn.clicked.connect(self._open_config)
         bottom_tools.addWidget(cfg_btn)
         layout.addLayout(bottom_tools)
@@ -183,7 +180,7 @@ class ConvertOptionsDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Konvertieren")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("convert_btn"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -239,6 +236,7 @@ class ConvertOptionsDialog(QDialog):
             "skip_start": skip_start,
             "skip_end": skip_end,
             "kcc_args": kcc_args,
+            "lang": get_language(),
         }
 
 
@@ -252,6 +250,7 @@ def _convert_worker(
 ) -> dict:
     """Führt comic2panels.py im Hintergrund-Thread ohne DB- oder GUI-Zugriffe aus."""
     env = _build_env()
+    lang = settings.get("lang")
     target_ext = ".mobi" if settings["kindle_format"] == "MOBI" else ".epub"
     succeeded: list[dict] = []
     failed: list[dict] = []
@@ -315,7 +314,7 @@ def _convert_worker(
                 env=env,
             )
         except OSError as exc:
-            msg = f"Start von comic2panels.py fehlgeschlagen: {exc}"
+            msg = tr("err_start_script", lang=lang, exc=exc)
             if log is not None:
                 log(msg)
             failed.append({"book_id": item["book_id"], "title": title, "error": msg})
@@ -326,7 +325,9 @@ def _convert_worker(
             log(output_log)
 
         if res.returncode != 0:
-            tail = "\n".join(output_log.splitlines()[-12:]) or f"Exit-Code {res.returncode}"
+            tail = "\n".join(output_log.splitlines()[-12:]) or tr(
+                "err_exit_code", lang=lang, code=res.returncode
+            )
             failed.append({"book_id": item["book_id"], "title": title, "error": tail})
             continue
 
@@ -338,7 +339,7 @@ def _convert_worker(
                 {
                     "book_id": item["book_id"],
                     "title": title,
-                    "error": f"Keine {target_ext}-Datei erzeugt.\n{output_log}",
+                    "error": tr("err_no_output_file", lang=lang, ext=target_ext, log=output_log),
                 }
             )
             continue
@@ -354,7 +355,7 @@ def _convert_worker(
         )
 
     if notifications is not None:
-        notifications.put((1.0, "Abgeschlossen"))
+        notifications.put((1.0, tr("job_completed", lang=lang)))
 
     return {
         "work_root": work_root_str,
@@ -368,7 +369,7 @@ class Comic2PanelsAction(InterfaceAction):
     action_spec = (
         "Comic2Panels → MOBI",
         None,
-        "Ausgewählte Comics in Panels zerlegen und als MOBI/EPUB speichern",
+        tr("action_tooltip"),
         None,
     )
 
@@ -380,6 +381,7 @@ class Comic2PanelsAction(InterfaceAction):
 
     def _open_plugin_config(self):
         self.interface_action_base_plugin.do_user_config(self.gui)
+        self.qaction.setToolTip(tr("action_tooltip"))
 
     def _validate_paths(self) -> bool:
         py = os.path.expanduser(prefs["python_path"].strip())
@@ -396,8 +398,8 @@ class Comic2PanelsAction(InterfaceAction):
         if not rows:
             warning_dialog(
                 self.gui,
-                "Keine Bücher ausgewählt",
-                "Bitte wähle mindestens ein Comic in deiner Calibre-Bibliothek aus.",
+                tr("warn_no_books_title"),
+                tr("warn_no_books_msg"),
                 show=True,
             )
             return
@@ -405,8 +407,8 @@ class Comic2PanelsAction(InterfaceAction):
         if not self._validate_paths():
             warning_dialog(
                 self.gui,
-                "Comic2Panels nicht konfiguriert",
-                "Bitte hinterlege zuerst gültige Pfade für Python 3 und comic2panels.py.",
+                tr("warn_not_configured_title"),
+                tr("warn_not_configured_msg"),
                 show=True,
             )
             return
@@ -418,7 +420,7 @@ class Comic2PanelsAction(InterfaceAction):
         skipped_no_comic: list[str] = []
         for book_id in book_ids:
             mi = db.get_metadata(book_id, get_cover=False)
-            title = mi.title or f"Buch #{book_id}"
+            title = mi.title or tr("fallback_book_title", book_id=book_id)
             available = {f.upper() for f in db.formats(book_id)}
             chosen_fmt = next((f for f in SUPPORTED_INPUT_FORMATS if f in available), None)
             if chosen_fmt:
@@ -429,8 +431,8 @@ class Comic2PanelsAction(InterfaceAction):
         if not selected_books:
             warning_dialog(
                 self.gui,
-                "Kein unterstütztes Comic-Format",
-                "Keines der ausgewählten Bücher enthält CBZ, CBR, ZIP, RAR, 7Z oder PDF.",
+                tr("warn_no_format_title"),
+                tr("warn_no_format_msg"),
                 show=True,
             )
             return
@@ -482,21 +484,21 @@ class Comic2PanelsAction(InterfaceAction):
             shutil.rmtree(work_root, ignore_errors=True)
             error_dialog(
                 self.gui,
-                "Fehler beim Export aus Calibre",
-                f"Quelldateien konnten nicht vorbereitet werden:\n{exc}",
+                tr("err_export_title"),
+                tr("err_export_msg", exc=exc),
                 show=True,
             )
             return
 
         if skipped_no_comic:
             self.gui.status_bar.showMessage(
-                f"Comic2Panels: {len(skipped_no_comic)} Buch/Bücher ohne Comic-Format übersprungen.",
+                tr("status_skipped", count=len(skipped_no_comic)),
                 5000,
             )
 
         job = ThreadedJob(
             "comic2panels_convert",
-            f"Comic2Panels: {len(jobs)} Comic(s) → {settings['kindle_format']}",
+            tr("job_title", count=len(jobs), fmt=settings["kindle_format"]),
             _convert_worker,
             (str(work_root), jobs, settings),
             {},
@@ -506,7 +508,7 @@ class Comic2PanelsAction(InterfaceAction):
         )
         self.gui.job_manager.run_threaded_job(job)
         self.gui.status_bar.showMessage(
-            f"Comic2Panels gestartet ({len(jobs)} Buch/Bücher)…", 4000
+            tr("status_started", count=len(jobs)), 4000
         )
 
     def _conversion_finished(self, job):
@@ -514,8 +516,8 @@ class Comic2PanelsAction(InterfaceAction):
         if job.failed:
             error_dialog(
                 self.gui,
-                "Comic2Panels Job-Fehler",
-                "Bei der Ausführung des Hintergrund-Jobs ist ein Fehler aufgetreten.",
+                tr("err_job_title"),
+                tr("err_job_msg"),
                 det_msg=job.details,
                 show=True,
             )
@@ -547,20 +549,19 @@ class Comic2PanelsAction(InterfaceAction):
             details = "\n\n".join(f"• {f['title']}:\n{f['error']}" for f in failed)
             error_dialog(
                 self.gui,
-                "Comic2Panels abgeschlossen (mit Fehlern)",
-                f"Erfolgreich: {len(succeeded)} | Fehlgeschlagen: {len(failed)}",
+                tr("done_with_errors_title"),
+                tr("done_with_errors_msg", ok=len(succeeded), fail=len(failed)),
                 det_msg=details,
                 show=True,
             )
         elif succeeded:
             self.gui.status_bar.showMessage(
-                f"Comic2Panels fertig: {len(succeeded)} Datei(en) zur Bibliothek hinzugefügt.",
+                tr("status_done", count=len(succeeded)),
                 6000,
             )
             info_dialog(
                 self.gui,
-                "Comic2Panels fertig",
-                f"{len(succeeded)} Comic(s) erfolgreich in Panels zerlegt und als "
-                f"{succeeded[0]['out_format']} gespeichert.",
+                tr("done_title"),
+                tr("done_msg", count=len(succeeded), fmt=succeeded[0]["out_format"]),
                 show=True,
             )

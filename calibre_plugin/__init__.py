@@ -3,14 +3,12 @@ from __future__ import annotations
 
 from calibre.customize import InterfaceActionBase
 
+from calibre_plugins.comic2panels_kindle.i18n import tr
+
 
 class Comic2PanelsKindlePlugin(InterfaceActionBase):
     name = "Comic2Panels Kindle"
-    description = (
-        "Zerlegt ausgewählte Comics (CBR/CBZ/PDF) über comic2panels.py in "
-        "einzelne Panels und speichert das Ergebnis über KCC als MOBI/EPUB "
-        "direkt am Buch in Calibre."
-    )
+    description = tr("plugin_description")
     supported_platforms = ["osx", "linux", "windows"]
     author = "Thomas Schoedl (Rincewind76)"
     version = (1, 1, 0)
