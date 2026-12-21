@@ -287,6 +287,8 @@ def _convert_worker(
 
         if settings["kcc_path"]:
             cmd.extend(["--kcc", settings["kcc_path"]])
+        if item.get("cover_file"):
+            cmd.extend(["--cover", item["cover_file"]])
         if settings["keep_cbz"]:
             cmd.append("--keep-cbz")
         if settings["manga"]:
@@ -414,6 +416,17 @@ class Comic2PanelsAction(InterfaceAction):
             return
 
         db = self.gui.current_db.new_api
+        if getattr(self.gui.current_db, "is_read_only", False) or getattr(
+            getattr(db, "backend", None), "is_read_only", False
+        ):
+            warning_dialog(
+                self.gui,
+                tr("warn_readonly_title"),
+                tr("warn_readonly_msg"),
+                show=True,
+            )
+            return
+
         book_ids = [self.gui.library_view.model().id(r) for r in rows]
 
         selected_books: list[tuple[int, str, str]] = []
@@ -466,9 +479,15 @@ class Comic2PanelsAction(InterfaceAction):
                 stem = _safe_stem(title)
                 src_file = in_dir / f"{stem}.{chosen_fmt.lower()}"
                 opf_file = in_dir / "metadata.opf"
+                cover_file = in_dir / "cover.jpg"
 
                 db.copy_format_to(book_id, chosen_fmt, str(src_file))
                 _write_opf(mi, opf_file)
+                has_cover = (
+                    bool(db.copy_cover_to(book_id, str(cover_file)))
+                    and cover_file.is_file()
+                    and cover_file.stat().st_size > 0
+                )
 
                 jobs.append(
                     {
@@ -477,6 +496,7 @@ class Comic2PanelsAction(InterfaceAction):
                         "fmt": chosen_fmt,
                         "src_file": str(src_file),
                         "opf_file": str(opf_file),
+                        "cover_file": str(cover_file) if has_cover else None,
                         "out_dir": str(work_root / f"out_{book_id}"),
                     }
                 )
@@ -530,19 +550,44 @@ class Comic2PanelsAction(InterfaceAction):
         db = self.gui.current_db.new_api
 
         try:
+            from calibre.ebooks.metadata.meta import set_metadata
+        except Exception:
+            set_metadata = None
+
+        added: list[dict] = []
+        keep_work_root = False
+        try:
             for item in succeeded:
-                db.add_format(item["book_id"], item["out_format"], item["out_file"], replace=True)
-                if item.get("cbz_file"):
-                    db.add_format(item["book_id"], "CBZ", item["cbz_file"], replace=True)
-            if succeeded:
+                if set_metadata is not None:
+                    try:
+                        mi = db.get_metadata(item["book_id"], get_cover=True)
+                        with open(item["out_file"], "r+b") as stream:
+                            set_metadata(stream, mi, stream_type=item["out_format"].lower())
+                    except Exception:
+                        pass
+                try:
+                    db.add_format(item["book_id"], item["out_format"], item["out_file"], replace=True)
+                    if item.get("cbz_file"):
+                        db.add_format(item["book_id"], "CBZ", item["cbz_file"], replace=True)
+                    added.append(item)
+                except Exception as exc:
+                    keep_work_root = True
+                    failed.append(
+                        {
+                            "book_id": item["book_id"],
+                            "title": item["title"],
+                            "error": tr("err_add_format", exc=exc, path=item["out_file"]),
+                        }
+                    )
+            if added:
                 try:
                     self.gui.library_view.model().refresh_ids(
-                        [item["book_id"] for item in succeeded]
+                        [item["book_id"] for item in added]
                     )
                 except Exception:
                     pass
         finally:
-            if work_root:
+            if work_root and not keep_work_root:
                 shutil.rmtree(work_root, ignore_errors=True)
 
         if failed:
@@ -550,18 +595,18 @@ class Comic2PanelsAction(InterfaceAction):
             error_dialog(
                 self.gui,
                 tr("done_with_errors_title"),
-                tr("done_with_errors_msg", ok=len(succeeded), fail=len(failed)),
+                tr("done_with_errors_msg", ok=len(added), fail=len(failed)),
                 det_msg=details,
                 show=True,
             )
-        elif succeeded:
+        elif added:
             self.gui.status_bar.showMessage(
-                tr("status_done", count=len(succeeded)),
+                tr("status_done", count=len(added)),
                 6000,
             )
             info_dialog(
                 self.gui,
                 tr("done_title"),
-                tr("done_msg", count=len(succeeded), fmt=succeeded[0]["out_format"]),
+                tr("done_msg", count=len(added), fmt=added[0]["out_format"]),
                 show=True,
             )

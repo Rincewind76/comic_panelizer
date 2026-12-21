@@ -209,6 +209,29 @@ def find_opf(src: Path) -> Path | None:
         return direct
     opfs = sorted(folder.glob("*.opf"))
     return opfs[0] if opfs else None
+
+
+def find_cover(src: Path, opf_path: Path | None = None) -> Path | None:
+    """Calibre-Titelbild (cover.jpg/png/webp) neben Comicdatei oder OPF suchen."""
+    cover_names = ("cover.jpg", "cover.jpeg", "cover.png", "cover.webp")
+    search_dirs: list[Path] = []
+
+    if opf_path and opf_path.is_file():
+        search_dirs.append(opf_path.parent)
+
+    folder = src if src.is_dir() else src.parent
+    allow_folder = src.is_dir() or len(
+        [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in COMIC_EXT]
+    ) <= 1
+    if allow_folder and folder not in search_dirs:
+        search_dirs.append(folder)
+
+    for d in search_dirs:
+        for name in cover_names:
+            candidate = d / name
+            if candidate.is_file():
+                return candidate
+    return None
  
  
 # MARC-Rollencodes aus der OPF -> lesbare Rollen
@@ -982,7 +1005,7 @@ def kindle_name(target_cbz: Path, args) -> Path:
     return target_cbz.with_suffix(KINDLE_EXT[args.kindle_format])
 
 
-def run_kcc(folder: Path, outdir: Path, stem: str, args) -> bool:
+def run_kcc(folder: Path, outdir: Path, stem: str, args, meta: dict | None = None) -> bool:
     """Bildordner (inkl. ComicInfo.xml) mit KCC in eine Kindle-Datei umwandeln."""
     cmd = list(args.kcc_cmd) + [
         "-p", args.kindle_profile,
@@ -991,12 +1014,18 @@ def run_kcc(folder: Path, outdir: Path, stem: str, args) -> bool:
         "-o", str(outdir),
         "--filename", stem,
     ]
+    extra_args = shlex.split(args.kcc_args) if args.kcc_args else []
+    if meta:
+        if meta.get("title") and "-t" not in extra_args and "--title" not in extra_args:
+            cmd.extend(["-t", meta["title"]])
+        if meta.get("authors") and "-a" not in extra_args and "--author" not in extra_args:
+            cmd.extend(["-a", ", ".join(meta["authors"])])
     if args.manga:
         cmd.append("-m")
     if not args.grayscale and args.kindle_profile in KCC_COLOR_PROFILES:
         cmd.append("--forcecolor")
-    if args.kcc_args:
-        cmd += shlex.split(args.kcc_args)
+    if extra_args:
+        cmd += extra_args
     cmd.append(str(folder))
     print("  KCC: " + " ".join(shlex.quote(c) for c in cmd[len(args.kcc_cmd):]))
     try:
@@ -1024,6 +1053,59 @@ def run_kcc(folder: Path, outdir: Path, stem: str, args) -> bool:
                   f"       {install_cmd}")
         return False
     return True
+
+
+def find_ebook_meta() -> str | None:
+    """Calibres ebook-meta CLI suchen, um Titelbild & Metadaten einzubetten."""
+    found = shutil.which("ebook-meta")
+    if found:
+        return found
+    for candidate in (
+        "/Applications/calibre.app/Contents/MacOS/ebook-meta",
+        r"C:\Program Files\Calibre2\ebook-meta.exe",
+    ):
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def apply_ebook_meta(
+    out_file: Path,
+    opf_path: Path | None,
+    cover_path: Path | None,
+    meta: dict,
+) -> bool:
+    """Schreibt OPF-Metadaten & Titelbild über Calibres ebook-meta in MOBI/EPUB."""
+    ebook_meta_bin = find_ebook_meta()
+    if not ebook_meta_bin or not out_file.is_file():
+        return False
+
+    cmd = [ebook_meta_bin, str(out_file)]
+    has_updates = False
+    if opf_path and opf_path.is_file():
+        cmd.extend(["--from-opf", str(opf_path)])
+        has_updates = True
+    else:
+        if meta.get("title"):
+            cmd.extend(["--title", meta["title"]])
+            has_updates = True
+        if meta.get("authors"):
+            cmd.extend(["--authors", " & ".join(meta["authors"])])
+            has_updates = True
+
+    if cover_path and cover_path.is_file():
+        cmd.extend(["--cover", str(cover_path)])
+        has_updates = True
+
+    if not has_updates:
+        return False
+
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
+        return res.returncode == 0
+    except OSError:
+        return False
 
 def process_comic(src: Path, outdir: Path, args) -> Path | None:
     with tempfile.TemporaryDirectory() as tmp:
@@ -1107,8 +1189,8 @@ def process_comic(src: Path, outdir: Path, args) -> Path | None:
  
             print(f"  Seite {pi}/{len(pages)}: {len(boxes)} Panels", end="\r")
  
-        # Metadaten aus Calibre uebernehmen
-        meta, opf_path = {}, None
+        # Metadaten & Titelbild aus Calibre uebernehmen
+        meta, opf_path, cover_path = {}, None, None
         if not args.no_metadata:
             opf_path = Path(os.path.expanduser(args.opf)) if args.opf else find_opf(src)
             if opf_path and opf_path.is_file():
@@ -1121,6 +1203,31 @@ def process_comic(src: Path, outdir: Path, args) -> Path | None:
                     meta = parse_comicinfo(found[0])
                     if meta.get("title"):
                         print("  (ComicInfo.xml aus dem Original uebernommen)")
+
+            if args.cover:
+                cand = Path(os.path.expanduser(args.cover))
+                if cand.is_file():
+                    cover_path = cand
+            else:
+                cover_path = find_cover(src, opf_path)
+
+            if cover_path and not args.repack:
+                cover_img = imread_unicode(cover_path)
+                if cover_img is not None:
+                    if args.grayscale:
+                        g = cv2.cvtColor(cover_img, cv2.COLOR_BGR2GRAY)
+                        cover_img = cv2.cvtColor(g, cv2.COLOR_GRAY2BGR)
+                    if args.pad_color == "white":
+                        cbg = np.array([255, 255, 255], dtype=np.uint8)
+                    elif args.pad_color == "black":
+                        cbg = np.array([0, 0, 0], dtype=np.uint8)
+                    else:
+                        border = np.vstack([cover_img[0], cover_img[-1],
+                                            cover_img[:, 0], cover_img[:, -1]])
+                        cbg = np.median(border, axis=0).astype(np.uint8)
+                    out_cover = fit_to_screen(cover_img, args, cbg)
+                    cv2.imwrite(str(stage / "0000_cover.jpg"), out_cover,
+                                [cv2.IMWRITE_JPEG_QUALITY, args.quality])
  
         has_meta = bool(meta.get("title") or meta.get("series") or meta.get("authors"))
         outdir.mkdir(parents=True, exist_ok=True)
@@ -1148,7 +1255,8 @@ def process_comic(src: Path, outdir: Path, args) -> Path | None:
                     build_comicinfo(meta, len(images), args), encoding="utf-8")
             ext = KINDLE_EXT[args.kindle_format]
             before = set(outdir.glob("*" + ext))
-            if not run_kcc(book_dir, outdir, target.stem, args):
+            if not run_kcc(book_dir, outdir, target.stem, args,
+                           meta=meta if has_meta else None):
                 return None
             made = sorted(set(outdir.glob("*" + ext)) - before)
             target = kindle_name(target, args)
@@ -1156,6 +1264,9 @@ def process_comic(src: Path, outdir: Path, args) -> Path | None:
                 print(f"  (KCC hat in {len(made)} Dateien aufgeteilt)")
             elif made:
                 target = made[0]
+            if not args.no_metadata and (opf_path or cover_path or has_meta):
+                for out_f in (made or ([target] if target.is_file() else [])):
+                    apply_ebook_meta(out_f, opf_path, cover_path, meta)
 
         if args.repack:
             print(f"  {len(pages)} Seiten unveraendert -> {target.name}" + " " * 20)
@@ -1214,6 +1325,9 @@ def main():
     ap.add_argument("--opf", default=None,
                     help="metadata.opf explizit angeben (sonst wird neben der "
                          "Comicdatei danach gesucht)")
+    ap.add_argument("--cover", default=None, metavar="PFAD",
+                    help="Titelbild explizit angeben (sonst cover.jpg neben der "
+                         "Comicdatei / metadata.opf)")
     ap.add_argument("--no-metadata", action="store_true",
                     help="keine Calibre-Metadaten uebernehmen")
     ap.add_argument("--name-from-meta", action="store_true",

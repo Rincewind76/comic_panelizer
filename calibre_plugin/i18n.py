@@ -302,6 +302,18 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "de": "{count} Comic(s) erfolgreich in Panels zerlegt und als {fmt} gespeichert.",
         "en": "Successfully split {count} comic(s) into panels and saved as {fmt}.",
     },
+    "warn_readonly_title": {
+        "de": "Calibre-Bibliothek schreibgeschützt",
+        "en": "Calibre library is read-only",
+    },
+    "warn_readonly_msg": {
+        "de": "Die aktuelle Calibre-Datenbank ist schreibgeschützt. Konvertierte Dateien können nicht gespeichert werden.",
+        "en": "The current Calibre database is read-only. Converted files cannot be saved.",
+    },
+    "err_add_format": {
+        "de": "Konnte nicht in Calibre gespeichert werden ({exc}).\nErzeugte Datei wurde behalten unter:\n{path}",
+        "en": "Could not save to Calibre ({exc}).\nGenerated file was kept at:\n{path}",
+    },
 }
 
 
